@@ -3,7 +3,8 @@
 # Resolve the GitHub App bot user's display name and noreply email.
 #
 # Called by the "Resolve app identity" step in
-# .github/workflows/publish-new-version.yml.
+# .github/workflows/publish-new-version.yml and
+# .github/workflows/publish-rc.yml.
 #
 # Environment (both required):
 #   APP_SLUG    GitHub App slug          (steps.app-token.outputs.app-slug)
