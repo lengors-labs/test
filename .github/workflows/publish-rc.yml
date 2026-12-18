@@ -1,0 +1,70 @@
+---
+name: Publish rc version
+
+# The rc twin of publish-new-version.yml: the same release job, but triggered only by
+# pushes to `rc` and run in the `publisher-rc` environment, which holds the same
+# GH_APP_ID / GH_PRIVATE_KEY secrets as `publisher`. publish-new-version.yml no longer
+# triggers on `rc`, so exactly one workflow releases each branch.
+
+on:
+  push:
+    branches:
+      - rc
+
+jobs:
+  publish-rc-version:
+    name: Publish rc version
+    runs-on: ubuntu-latest
+    environment: publisher-rc
+    outputs:
+      new_release_published: ${{ steps.semantic-release.outputs.new_release_published }}
+      new_release_version: ${{ steps.semantic-release.outputs.new_release_version }}
+    steps:
+      - name: Create GitHub app token
+        uses: actions/create-github-app-token@v1
+        id: app-token
+        with:
+          app-id: ${{ secrets.GH_APP_ID }}
+          private-key: ${{ secrets.GH_PRIVATE_KEY }}
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
+
+      # semantic-release pushes a lightweight tag and a git note, neither of which is
+      # signed, so no signing key is imported. The only commit this job writes is the
+      # note, and it is attributed to the app that actually performed the release.
+      # The lookup runs in .github/scripts/resolve-app-identity.sh, authenticated
+      # with the app token this job already holds.
+      - name: Resolve app identity
+        id: app-identity
+        env:
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: ./.github/scripts/resolve-app-identity.sh
+
+      - name: Publish version
+        uses: cycjimmy/semantic-release-action@v4
+        id: semantic-release
+        with:
+          # semantic-release bundles none of these, so they are installed here.
+          extra_plugins: |
+            semantic-release-gitmoji
+            @semantic-release/exec
+            @jno21/semantic-release-github-commit
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          # Deliberately no GIT_AUTHOR_* / GIT_COMMITTER_* overrides: the commit
+          # API reads any custom identity as an opt-out of GitHub's signature.
+
+      # The plugin rewrites `origin` to an inline-auth URL and never reverts it,
+      # so the installation token is left in .git/config for the rest of the job.
+      - name: Scrub the token from the git remote
+        if: always()
+        run: |
+          set -euo pipefail
+          git remote set-url origin \
+            "https://github.com/${{ github.repository }}.git"

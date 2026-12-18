@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - main
-      - rc
   # Publishes a preview for a single topic branch. The branch must already be
   # listed in `.releaserc.js`, which is what gives the run its `preview-…`
   # prerelease identifier and `preview` channel.
@@ -17,7 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: publisher
     # A dispatch is only meaningful on a topic branch; without this guard the
-    # dropdown would also offer `main` and `rc`, which already release on push.
+    # dropdown would also offer `main`, which releases on push here, and `rc`,
+    # which releases on push through `publish-rc.yml`.
     if: >-
       github.event_name != 'workflow_dispatch' ||
       startsWith(github.ref_name, 'feat/') ||
@@ -44,25 +44,14 @@ jobs:
       # semantic-release pushes a lightweight tag and a git note, neither of which is
       # signed, so no signing key is imported. The only commit this job writes is the
       # note, and it is attributed to the app that actually performed the release.
+      # The lookup runs in .github/scripts/resolve-app-identity.sh, authenticated
+      # with the app token this job already holds.
       - name: Resolve app identity
         id: app-identity
         env:
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
-        run: |
-          set -euo pipefail
-          resp=$(curl -fsSL \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/users/${APP_SLUG}%5Bbot%5D") \
-            || { echo "::error::No bot user for app slug '${APP_SLUG}'"; exit 1; }
-          id=$(printf '%s' "$resp" \
-            | grep -o '"id"[[:space:]]*:[[:space:]]*[0-9]\+' \
-            | head -n1 | grep -o '[0-9]\+$') || true
-          if [ -z "${id:-}" ]; then
-            echo "::error::Could not parse the bot id for app slug '${APP_SLUG}'"
-            exit 1
-          fi
-          echo "name=${APP_SLUG}[bot]" >> "$GITHUB_OUTPUT"
-          echo "email=${id}+${APP_SLUG}[bot]@users.noreply.github.com" >> "$GITHUB_OUTPUT"
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: ./.github/scripts/resolve-app-identity.sh
 
       - name: Publish version
         uses: cycjimmy/semantic-release-action@v4
@@ -71,9 +60,18 @@ jobs:
           # semantic-release bundles none of these, so they are installed here.
           extra_plugins: |
             semantic-release-gitmoji
+            @semantic-release/exec
+            @jno21/semantic-release-github-commit
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-          GIT_AUTHOR_NAME: ${{ steps.app-identity.outputs.name }}
-          GIT_AUTHOR_EMAIL: ${{ steps.app-identity.outputs.email }}
-          GIT_COMMITTER_NAME: ${{ steps.app-identity.outputs.name }}
-          GIT_COMMITTER_EMAIL: ${{ steps.app-identity.outputs.email }}
+          # Deliberately no GIT_AUTHOR_* / GIT_COMMITTER_* overrides: the commit
+          # API reads any custom identity as an opt-out of GitHub's signature.
+
+      # The plugin rewrites `origin` to an inline-auth URL and never reverts it,
+      # so the installation token is left in .git/config for the rest of the job.
+      - name: Scrub the token from the git remote
+        if: always()
+        run: |
+          set -euo pipefail
+          git remote set-url origin \
+            "https://github.com/${{ github.repository }}.git"

@@ -18,7 +18,10 @@ this repository usable as a template.
   safety rules.
 - `.releaserc.js` — the release pipeline: gitmoji commits become versions,
   changelogs and GitHub releases.
-- `.github/workflows/publish-new-version.yml` — GitHub Actions workflow that runs it.
+- `.github/workflows/publish-new-version.yml` — GitHub Actions workflow that runs it
+  on push to `main` and on manual dispatch of topic branches.
+- `.github/workflows/publish-rc.yml` — the `rc` twin: the same job, but only on push
+  to `rc`, in the `publisher-rc` environment.
 - `.github/CODEOWNERS` — default code owners for the repository.
 
 ## What's inherited
@@ -45,9 +48,9 @@ longer reach generated projects.
 2. Choose the owner and name of the new repository.
 3. Replace the contents of this `README.md` with a description of your project.
 4. Adjust `.github/CODEOWNERS` if the maintainers differ from the defaults.
-5. Add the secrets the release workflow needs to the `publisher` environment:
-   `GH_APP_ID` and `GH_PRIVATE_KEY` for the GitHub App that performs the release.
-   The workflow signs nothing, so no GPG key is required.
+5. Add the secrets the release workflows need to the `publisher` and `publisher-rc`
+   environments: `GH_APP_ID` and `GH_PRIVATE_KEY` for the GitHub App that performs
+   the release. The workflows sign nothing, so no GPG key is required.
 6. Update the **Project** section of `AGENTS.md` with the description, package
    manager, and any globally relevant scripts of the new project.
 
@@ -68,8 +71,11 @@ There are two permanent branches, and two ways to release:
 | `feat/**`, `bug/**`, `chore/**` | Topic branches, cut from `rc`. | `1.2.0-preview-<branch>.1` | manual dispatch |
 
 Topic branches are cut from `rc`; promoting `rc` into `main` produces the final
-release. Pushing to a topic branch does nothing — its preview is published on demand
-from the Actions tab, which is useful for trying a build without cutting an `rc`.
+release. Pushing to `main` or `rc` releases through `publish-new-version.yml`
+(`publisher` environment) and `publish-rc.yml` (`publisher-rc` environment)
+respectively. Pushing to a topic branch does nothing — its preview is published
+on demand from the Actions tab by dispatching `publish-new-version.yml`, which
+is useful for trying a build without cutting an `rc`.
 
 The bump is derived from the commit's gitmoji, the changelog and GitHub release are
 generated from the same commits, and the version lives in the git tag — nothing is
