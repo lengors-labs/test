@@ -1,0 +1,42 @@
+name: Branch cleanup
+
+# Automatically delete topic branches that have been merged into main.
+#
+# Triggered only by a merged pull_request into main: deletes the head branch
+# if it is a topic branch (feat/, bug/, chore/) and no open PRs reference it.
+# Guards are strict: main and rc are never candidates (prefix allowlist),
+# fork branches are never touched, and any branch with an open PR is kept.
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write        # delete git refs
+  pull-requests: read    # list PRs to check for open references
+
+jobs:
+  delete-merged-head:
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (startsWith(github.event.pull_request.head.ref, 'feat/') ||
+      startsWith(github.event.pull_request.head.ref, 'bug/') ||
+      startsWith(github.event.pull_request.head.ref, 'chore/'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete merged topic branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          open_count=$(gh pr list --repo "$REPO" --head "$HEAD_REF" --state open --json number --jq 'length')
+          if [ "$open_count" -gt 0 ]; then
+            echo "Open PR(s) still reference $HEAD_REF — keeping the branch."
+            exit 0
+          fi
+          echo "Deleting merged topic branch $HEAD_REF"
+          gh api -X DELETE "repos/$REPO/git/refs/heads/$HEAD_REF"
