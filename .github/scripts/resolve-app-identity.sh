@@ -4,7 +4,7 @@
 #
 # Called by the "Resolve app identity" step in
 # .github/workflows/publish-new-version.yml and
-# .github/workflows/publish-rc.yml.
+# .github/workflows/publish-topic-preview.yml.
 #
 # Environment (both required):
 #   APP_SLUG    GitHub App slug          (steps.app-token.outputs.app-slug)
