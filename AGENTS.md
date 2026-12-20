@@ -106,15 +106,16 @@ command that needs it, and undo it afterwards.
 
 ## Release pipeline
 
-`.releaserc.js` derives the bump from the gitmoji table above and publishes a GitHub
-release on every push to `main` and `rc`, so `rc` yields `x.y.z-rc.n` and `main`
-yields the final version. The version lives in the git tag; do not bump or edit
-versions by hand, and do not edit `CHANGELOG` files or tags.
+`.releaserc.js` derives the bump from the gitmoji table above, and
+`publish-new-version.yml` publishes a GitHub release on every push to `main` and
+`rc`, so `rc` yields `x.y.z-rc.n` and `main` yields the final version. The version
+lives in the git tag; do not bump or edit versions by hand, and do not edit
+`CHANGELOG` files or tags.
 
-A manual dispatch of the same workflow publishes a preview from a `feat/`, `bug/` or
-`chore/` branch — `x.y.z-preview-<branch>.1`, on the `preview` channel. That is the
-only way those branches release; pushing to them does nothing. Nothing is committed
-by any of these runs, so a preview leaves only a tag and a release behind.
+A manual dispatch of `publish-topic-preview.yml` publishes a preview from a `feat/`,
+`bug/` or `chore/` branch — `x.y.z-preview-<branch>.1`, on the `preview` channel. That
+is the only way those branches release; pushing to them does nothing. Nothing is
+committed by any of these runs, so a preview leaves only a tag and a release behind.
 
 Promotion is a merge of `rc` into `main`, and the repository's branch rules make it
 the one place drift is resolved: `rc` must contain `main` before it can be promoted,
