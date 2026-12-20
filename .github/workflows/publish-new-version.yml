@@ -37,11 +37,10 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           persist-credentials: false
 
-      # semantic-release pushes a lightweight tag and a git note, neither of which is
-      # signed, so no signing key is imported. The only commit this job writes is the
-      # note, and it is attributed to the app that actually performed the release.
-      # The lookup runs in .github/scripts/resolve-app-identity.sh, authenticated
-      # with the app token this job already holds.
+      # semantic-release pushes the release tag and publishes the GitHub release,
+      # and this job writes no commits, so no signing key is imported. The lookup
+      # runs in .github/scripts/resolve-app-identity.sh, authenticated with the
+      # app token this job already holds.
       - name: Resolve app identity
         id: app-identity
         env:
@@ -56,8 +55,6 @@ jobs:
           # semantic-release bundles none of these, so they are installed here.
           extra_plugins: |
             semantic-release-gitmoji
-            @semantic-release/exec
-            @jno21/semantic-release-github-commit
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           # Deliberately no GIT_AUTHOR_* / GIT_COMMITTER_* overrides: the commit
