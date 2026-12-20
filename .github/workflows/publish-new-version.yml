@@ -1,28 +1,24 @@
 ---
 name: Publish new version
 
+# Releases on push to `main` and `rc` through the `publisher` environment. Which
+# version a push produces — the final release on `main`, an `rc` prerelease — is
+# decided by semantic-release and `.releaserc.js` from the branch name, not by
+# this file. Topic-branch previews are a separate workflow: dispatching
+# `publish-topic-preview.yml` publishes one through the `publisher-topic`
+# environment.
+
 on:
   push:
     branches:
       - main
-  # Publishes a preview for a single topic branch. The branch must already be
-  # listed in `.releaserc.js`, which is what gives the run its `preview-…`
-  # prerelease identifier and `preview` channel.
-  workflow_dispatch:
+      - rc
 
 jobs:
   publish-new-version:
     name: Publish new version
     runs-on: ubuntu-latest
     environment: publisher
-    # A dispatch is only meaningful on a topic branch; without this guard the
-    # dropdown would also offer `main`, which releases on push here, and `rc`,
-    # which releases on push through `publish-rc.yml`.
-    if: >-
-      github.event_name != 'workflow_dispatch' ||
-      startsWith(github.ref_name, 'feat/') ||
-      startsWith(github.ref_name, 'bug/') ||
-      startsWith(github.ref_name, 'chore/')
     outputs:
       new_release_published: ${{ steps.semantic-release.outputs.new_release_published }}
       new_release_version: ${{ steps.semantic-release.outputs.new_release_version }}
@@ -41,11 +37,10 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           persist-credentials: false
 
-      # semantic-release pushes a lightweight tag and a git note, neither of which is
-      # signed, so no signing key is imported. The only commit this job writes is the
-      # note, and it is attributed to the app that actually performed the release.
-      # The lookup runs in .github/scripts/resolve-app-identity.sh, authenticated
-      # with the app token this job already holds.
+      # semantic-release pushes the release tag and publishes the GitHub release,
+      # and this job writes no commits, so no signing key is imported. The lookup
+      # runs in .github/scripts/resolve-app-identity.sh, authenticated with the
+      # app token this job already holds.
       - name: Resolve app identity
         id: app-identity
         env:
@@ -60,8 +55,6 @@ jobs:
           # semantic-release bundles none of these, so they are installed here.
           extra_plugins: |
             semantic-release-gitmoji
-            @semantic-release/exec
-            @jno21/semantic-release-github-commit
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           # Deliberately no GIT_AUTHOR_* / GIT_COMMITTER_* overrides: the commit

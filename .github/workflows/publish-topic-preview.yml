@@ -1,21 +1,33 @@
 ---
-name: Publish rc version
+name: Publish topic preview
 
-# The rc twin of publish-new-version.yml: the same release job, but triggered only by
-# pushes to `rc` and run in the `publisher-rc` environment, which holds the same
-# GH_APP_ID / GH_PRIVATE_KEY secrets as `publisher`. publish-new-version.yml no longer
-# triggers on `rc`, so exactly one workflow releases each branch.
+# Publishes a preview for a single topic branch on manual dispatch, through the
+# `publisher-topic` environment — the dispatch counterpart of
+# `publish-new-version.yml`, which releases `main` and `rc` on push through
+# `publisher`.
+#
+# `publisher-topic` is kept separate from `publisher` so that its deployment
+# policy (e.g. the required reviewers that gate previews) can apply to topic
+# dispatches without gating the `main` and `rc` releases.
 
 on:
-  push:
-    branches:
-      - rc
+  # The branch must already be listed in `.releaserc.js`, which is what gives
+  # the run its `preview-…` prerelease identifier and `preview` channel.
+  workflow_dispatch:
 
 jobs:
-  publish-rc-version:
-    name: Publish rc version
+  publish-topic-preview:
+    name: Publish topic preview
     runs-on: ubuntu-latest
-    environment: publisher-rc
+    # Previews are gated here (required reviewers) without touching `publisher`.
+    environment: publisher-topic
+    # A dispatch is only meaningful on a topic branch; without this guard the
+    # dropdown would also offer `main` and `rc`, which release on push through
+    # `publish-new-version.yml`.
+    if: >-
+      (startsWith(github.ref_name, 'feat/') ||
+      startsWith(github.ref_name, 'bug/') ||
+      startsWith(github.ref_name, 'chore/'))
     outputs:
       new_release_published: ${{ steps.semantic-release.outputs.new_release_published }}
       new_release_version: ${{ steps.semantic-release.outputs.new_release_version }}
@@ -34,11 +46,10 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           persist-credentials: false
 
-      # semantic-release pushes a lightweight tag and a git note, neither of which is
-      # signed, so no signing key is imported. The only commit this job writes is the
-      # note, and it is attributed to the app that actually performed the release.
-      # The lookup runs in .github/scripts/resolve-app-identity.sh, authenticated
-      # with the app token this job already holds.
+      # semantic-release pushes the release tag and publishes the GitHub release,
+      # and this job writes no commits, so no signing key is imported. The lookup
+      # runs in .github/scripts/resolve-app-identity.sh, authenticated with the
+      # app token this job already holds.
       - name: Resolve app identity
         id: app-identity
         env:
@@ -53,8 +64,6 @@ jobs:
           # semantic-release bundles none of these, so they are installed here.
           extra_plugins: |
             semantic-release-gitmoji
-            @semantic-release/exec
-            @jno21/semantic-release-github-commit
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           # Deliberately no GIT_AUTHOR_* / GIT_COMMITTER_* overrides: the commit
