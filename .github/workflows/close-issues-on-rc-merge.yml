@@ -1,0 +1,66 @@
+---
+name: Close issues on rc merge
+
+# Close the issues linked to pull requests merged into rc.
+#
+# GitHub only auto-closes linked issues when a pull request merges into the
+# default branch (main). Topic PRs merge into rc, where merging has no effect
+# on linked issues, so they would stay open forever. This workflow closes
+# every open issue linked to an rc-merged PR.
+#
+# This repo forbids closing keywords, so links are Development-sidebar
+# connections; they are enumerated through GraphQL closingIssuesReferences.
+# Each open issue is closed via REST with an audit comment, and issues that
+# are already closed are skipped, so re-runs are idempotent.
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  pull-requests: read    # read the merged PR and its linked issues
+  issues: write          # close issues and post the audit comment
+
+jobs:
+  close-linked-issues:
+    name: Close linked issues
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.base.ref == 'rc'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Close linked issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          # Open issues linked to the PR, one number per line.
+          numbers=$(gh api graphql \
+            -f query='query($owner: String!, $name: String!, $number: Int!) {
+              repository(owner: $owner, name: $name) {
+                pullRequest(number: $number) {
+                  closingIssuesReferences(first: 100) {
+                    nodes {
+                      number
+                      state
+                    }
+                  }
+                }
+              }
+            }' \
+            -f owner="${REPO%%/*}" \
+            -f name="${REPO##*/}" \
+            -F number="$PR_NUMBER" \
+            --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[] | select(.state == "OPEN") | .number')
+          if [ -z "$numbers" ]; then
+            echo "No open issue is linked to PR #$PR_NUMBER — nothing to do."
+            exit 0
+          fi
+          while IFS= read -r number; do
+            echo "Closing issue #$number"
+            gh api -X PATCH "repos/$REPO/issues/$number" -f state=closed
+            gh api -X POST "repos/$REPO/issues/$number/comments" \
+              -f body="Closed — merged into \`rc\` via #$PR_NUMBER."
+          done <<< "$numbers"
