@@ -38,16 +38,7 @@ jobs:
           persist-credentials: false
 
       # semantic-release pushes the release tag and publishes the GitHub release,
-      # and this job writes no commits, so no signing key is imported. The lookup
-      # runs in .github/scripts/resolve-app-identity.sh, authenticated with the
-      # app token this job already holds.
-      - name: Resolve app identity
-        id: app-identity
-        env:
-          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
-          APP_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: ./.github/scripts/resolve-app-identity.sh
-
+      # and this job writes no commits, so no signing key is imported.
       - name: Publish version
         uses: cycjimmy/semantic-release-action@v4
         id: semantic-release
